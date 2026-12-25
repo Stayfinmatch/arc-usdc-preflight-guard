@@ -1,14 +1,28 @@
 {
   "name": "arc-usdc-preflight-guard",
-  "version": "0.1.0",
-  "description": "Dual-decimal (18/6) Native USDC precompile preflight & Circle CDP x402 compliance middleware for Arc Network",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
+  "version": "0.2.0",
+  "description": "Dual-decimal (18-dec native gas / 6-dec 0x3600...0000 precompile) Native USDC preflight & Circle x402 compliance guard for Circle Arc Network",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/preflight.test.mjs"
+  },
   "license": "MIT",
-  "author": "Stefan Kachevskii <stefankach@gmail.com>",
+  "author": "Stefan Kachevskii <stefankach@gmail.com> (https://skdatalabs.com)",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Stayfinmatch/arc-usdc-preflight-guard.git"
+    "url": "git+https://github.com/Stayfinmatch/arc-usdc-preflight-guard.git"
+  },
+  "homepage": "https://github.com/Stayfinmatch/arc-usdc-preflight-guard#readme",
+  "engines": {
+    "node": ">=18.0.0"
   },
   "keywords": [
     "circle",
@@ -16,6 +30,7 @@
     "usdc",
     "x402",
     "cdp",
+    "cctp",
     "ai-agents",
     "compliance"
   ]
