@@ -1,7 +1,7 @@
 {
   "name": "arc-usdc-preflight-guard",
-  "version": "0.2.0",
-  "description": "Dual-decimal (18-dec native gas / 6-dec 0x3600...0000 precompile) Native USDC preflight & Circle x402 compliance guard for Circle Arc Network",
+  "version": "1.0.0",
+  "description": "Standalone zero-dependency preflight guard for Circle Arc (5042 / 5042002) & CCTP V2: direct RPC 18-dec native gas vs 6-dec 0x3600...0000 USDC precompile reconciliation, 10^12x decimal footgun guard, FiatTokenV2_2 isBlacklisted checks, and TokenMessengerV2 pre-burn validation.",
   "type": "module",
   "main": "./src/index.mjs",
   "types": "./src/index.d.ts",
@@ -11,8 +11,15 @@
       "default": "./src/index.mjs"
     }
   },
+  "files": [
+    "src",
+    "contracts",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "node --test test/preflight.test.mjs"
+    "test": "node --test test/preflight.test.mjs",
+    "check": "node --check src/index.mjs && node --check test/preflight.test.mjs"
   },
   "license": "MIT",
   "author": "Stefan Kachevskii <stefankach@gmail.com> (https://skdatalabs.com)",
@@ -21,17 +28,21 @@
     "url": "git+https://github.com/Stayfinmatch/arc-usdc-preflight-guard.git"
   },
   "homepage": "https://github.com/Stayfinmatch/arc-usdc-preflight-guard#readme",
+  "bugs": {
+    "url": "https://github.com/Stayfinmatch/arc-usdc-preflight-guard/issues"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
   "keywords": [
     "circle",
+    "arc",
     "arc-network",
     "usdc",
-    "x402",
-    "cdp",
     "cctp",
+    "cctp-v2",
+    "x402",
     "ai-agents",
-    "compliance"
+    "preflight"
   ]
 }
