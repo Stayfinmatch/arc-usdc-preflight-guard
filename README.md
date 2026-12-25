@@ -1,52 +1,64 @@
-# `arc-usdc-preflight-guard` — Circle Arc Network (`eip155:5042002`) Native USDC & `x402` Guard
+# `arc-usdc-preflight-guard`
 
-Pre-settlement compliance guard, dual-decimal (`18`-decimal native L1 gas / `6`-decimal `0x3600000000000000000000000000000000000000` ERC-20 precompile) balance reconciliation, and **Circle `x402` USDC** middleware for **Circle Arc Network (`eip155:5042002`)**.
+Zero-dependency pre-settlement **Circle Arc (`5042` / `5042002`)** & **CCTP V2** safety guard for autonomous AI agents and programmable USDC treasuries.
 
-Built by [SK Data Labs](https://skdatalabs.com) (`ERC-8004` Agent `#1234430`, [Karma GAP Profile](https://www.karmahq.org/project/sk-data-labs)).
+Runs **standalone directly against Circle Arc & EVM JSON-RPC** (zero required SaaS backend) or optionally connects to SK Data Labs' multi-registry OFAC/KYB x402 gateway.
 
-## What Problem This Solves on Circle Arc
-
-On Circle's **Arc Network**, USDC is the native L1 gas asset (`18` decimals via `eth_getBalance`) AND simultaneously exposed through the system ERC-20 precompile at `0x3600000000000000000000000000000000000000` (`6` decimals via `balanceOf` and `isBlacklisted`):
-
-1. **L1 Native Transfer Reverts on Blocklisted Addresses**: Native value transfers on Arc enforce Circle's USDC blocklist at the protocol layer and revert if either counterparty is blacklisted.
-2. **18-Decimal vs. 6-Decimal Treasury Drift**: Agent wallets comparing `eth_getBalance` against `ERC20.balanceOf` miscalculate sub-micro-USDC gas dust (`10^-18` to `10^-7` USDC) unless normalized deterministically via `reconcileArcDualDecimalUsdc`.
-3. **Cross-Chain Circle USDC Blacklist & OFAC Parity**: Verifies Arc `0x3600...0000` alongside Base Mainnet Circle Native USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and 26,300+ US Treasury OFAC SDN entries before executing `x402` or CCTP V2 settlements.
-
-## Live Production Verification & Unit Tests (`5/5` Node TAP Tests)
-
-Query the live zero-key Circle Arc preflight endpoint and `x402` Base/Solana USDC discovery manifest:
+## Installation
 
 ```bash
-curl -fsSL -w "\n" "https://api.skdatalabs.com/v1/arc/preflight?wallet=0xFDdE13D4E1503aB8b559681509F9Ab3Cf5F1cF6A"
-curl -fsSL -w "\n" "https://api.skdatalabs.com/.well-known/x402.json"
+npm install arc-usdc-preflight-guard
 ```
 
-Clone and run the zero-dependency Node.js 18+ unit test suite:
+## What It Prevents Before Signing
 
-```bash
-(rm -rf /tmp/arc-guard-verify && git clone -q https://github.com/Stayfinmatch/arc-usdc-preflight-guard.git /tmp/arc-guard-verify && cd /tmp/arc-guard-verify && npm test && rm -rf /tmp/arc-guard-verify)
-```
+1. **Arc Dual-Decimal ($10^{12}\times$) Precision Mismatches**: On Circle Arc, native gas is USDC accounted with **18 decimals** (`eth_getBalance` / `tx.value`), while the system ERC-20 interface (`0x3600000000000000000000000000000000000000`) uses **6 decimals**. `reconcileArcDualDecimalUsdc()` and `guardArcTransferUnits()` prevent agents from passing 18-decimal wei amounts into 6-decimal ERC-20 `transfer()` calls (a $10^{12}\times$ over-send) and surface hidden sub-micro-USDC gas dust.
+2. **Direct Arc L1 `isBlacklisted` Reverts**: `checkArcRpcDirect()` queries `https://rpc.testnet.arc.io` in parallel for `eth_getBalance`, `0x3600...0000` `balanceOf` (`0x70a08231`), and `isBlacklisted` (`0xfe575a87`), returning a `SHA-256` compliance receipt ready for `PreflightAttestationRegistry.sol`.
+3. **CCTP V2 (`TokenMessengerV2.depositForBurn`) Cross-Chain Traps**: `preflightCctpV2Burn()` checks the **destination chain's** `FiatTokenV2_2.isBlacklisted(mintRecipient)` via RPC *before* source-chain USDC is burned, catches EVM `chainId` (`5042002` / `5042`) mistakenly passed instead of Arc's CCTP Domain (`26`), verifies 12-byte zero-padding on `bytes32 mintRecipient`, and validates Fast Transfer `maxFee < amount`.
 
-## Programmatic Usage (ESM / TypeScript, Node.js `>=18`)
+## Quick Start (100% Direct RPC — No API Key)
 
 ```js
-import { checkArcUsdcPreflight, reconcileArcDualDecimalUsdc } from "./src/index.mjs";
+import {
+  checkArcRpcDirect,
+  guardArcTransferUnits,
+  preflightCctpV2Burn
+} from "arc-usdc-preflight-guard";
 
-const dustCheck = reconcileArcDualDecimalUsdc(25000000000042000n, 25000000n);
-console.log(dustCheck.subMicroUsdcDustHiddenIn6DecView);
-
-const check = await checkArcUsdcPreflight({
+// 1. Direct Arc RPC 18/6 dual-decimal reconciliation + blacklist check
+const arcCheck = await checkArcRpcDirect({
   wallet: "0xFDdE13D4E1503aB8b559681509F9Ab3Cf5F1cF6A",
+  rpcUrl: "https://rpc.testnet.arc.io"
 });
-console.log(check.verdict, check.arcDualDecimalUsdcState);
+console.log(arcCheck.verdict, arcCheck.reconciliation, arcCheck.evidenceHash);
+
+// 2. Guard against passing 18-dec wei into Arc's 6-dec 0x3600...0000 precompile
+const unitCheck = guardArcTransferUnits({
+  interfaceType: "erc20_6",
+  rawAmount: 25_000_000n, // 25 USDC (6 decimals)
+  maxUsdcHuman: 10_000
+});
+if (!unitCheck.valid) throw new Error(unitCheck.reason);
+
+// 3. Pre-burn CCTP V2 check (Base Domain 6 -> Circle Arc Domain 26)
+const cctpCheck = await preflightCctpV2Burn({
+  sourceDomain: 6,
+  destinationDomain: 26, // Arc CCTP Domain is 26 (not chainId 5042 / 5042002)
+  mintRecipient: "0xFDdE13D4E1503aB8b559681509F9Ab3Cf5F1cF6A",
+  amount: 100_000_000n,
+  maxFee: 50_000n,
+  minFinalityThreshold: 1000,
+  destinationRpcUrl: "https://rpc.testnet.arc.io"
+});
+if (cctpCheck.verdict !== "ALLOW") throw new Error(cctpCheck.reasons.join("; "));
 ```
 
-## Circle Technologies Integrated
+## Running Tests (`10/10` Node.js TAP Suite)
 
-- **Circle Arc Network (`eip155:5042002`)**: Native USDC system ERC-20 precompile (`0x3600000000000000000000000000000000000000`) & 18-decimal native gas state reconciliation.
-- **Circle Native USDC (`FiatTokenV2_2`)**: Direct `isBlacklisted(address)` pre-wire verification across Base, Ethereum, Arbitrum, OP Mainnet, Polygon, Avalanche, Celo, Starknet, and Solana SPL (`https://skdatalabs.com/usdt-firewall`).
-- **Circle `x402` USDC Micropayment Settlement**: Live across SKVerity compliance & B2B endpoints (`https://api.skdatalabs.com/.well-known/x402.json`).
+```bash
+npm test
+```
 
 ## License
 
-MIT (`LICENSE`)
+MIT
